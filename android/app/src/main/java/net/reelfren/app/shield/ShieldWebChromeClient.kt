@@ -129,7 +129,7 @@ class ShieldWebChromeClient(
                 request: WebResourceRequest
             ): WebResourceResponse? {
                 if (adDomainBlocker.isBlockedAdUrl(request.url)) {
-                    return adDomainBlocker.emptyBlockedResponse()
+                    return adDomainBlocker.emptyBlockedResponse(request.url)
                 }
                 return super.shouldInterceptRequest(v, request)
             }

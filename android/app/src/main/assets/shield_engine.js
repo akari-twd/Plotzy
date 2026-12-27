@@ -198,7 +198,7 @@
     '[data-ad-client]'
   ].join(',');
 
-  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|update your browser now|enable push to watch)/i;
+  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?)/i;
 
   function inspectNode(node) {
     if (!node || node.nodeType !== 1) return;
@@ -232,13 +232,21 @@
       }
     }
 
-    // B. Fake notification & scareware modal removal
+    // B. Fake notification, scareware & anti-adblock wall removal
     if (CFG.fakeNotifRemoval && (node.tagName === 'DIV' || node.tagName === 'SECTION' || node.tagName === 'ASIDE')) {
       const style = window.getComputedStyle(node);
-      if (style.position === 'fixed' || style.position === 'sticky') {
+      if (style.position === 'fixed' || style.position === 'sticky' || style.position === 'absolute') {
         const text = (node.innerText || '').trim();
-        if (text.length > 10 && text.length < 400 && FAKE_NOTIF_REGEX.test(text)) {
+        if (text.length > 10 && text.length < 600 && FAKE_NOTIF_REGEX.test(text)) {
           node.remove();
+          try {
+            if (document.body && document.body.style.overflow === 'hidden') {
+              document.body.style.overflow = '';
+            }
+            if (document.documentElement && document.documentElement.style.overflow === 'hidden') {
+              document.documentElement.style.overflow = '';
+            }
+          } catch (_) {}
           reportShieldEvent('fake_notification_removed', text.slice(0, 80));
           return;
         }

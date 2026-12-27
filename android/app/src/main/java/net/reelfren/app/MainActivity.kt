@@ -301,9 +301,7 @@ class MainActivity : AppCompatActivity() {
     private fun showShieldInfoDialog() {
         val summary = buildString {
             appendLine("Server: ${activeServer.label}")
-            appendLine("Version: ${BuildConfig.VERSION_NAME}")
-            appendLine()
-            append("Ad, pop-up, redirect, tracker, and clickjacking protection active. Logins and CAPTCHAs are preserved.")
+            append("Version: ${BuildConfig.VERSION_NAME}")
         }
 
         AlertDialog.Builder(this)

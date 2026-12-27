@@ -118,7 +118,6 @@ export default function App() {
       evaluation.verdict === 'blocked_ad_domain' ||
       evaluation.verdict === 'blocked_redirect'
     ) {
-      showToast(`Blocked ${evaluation.host}`);
       return;
     }
 
@@ -393,10 +392,6 @@ export default function App() {
               <p>
                 <span className="text-slate-400">Version: </span>
                 <span className="font-mono text-white">{config.versionName}</span>
-              </p>
-              <p className="text-slate-400 pt-1">
-                Ad, pop-up, redirect, tracker, and clickjacking protection active. Logins and
-                CAPTCHAs are preserved.
               </p>
             </div>
             <div className="flex justify-end">

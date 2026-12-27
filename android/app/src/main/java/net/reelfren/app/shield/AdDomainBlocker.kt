@@ -242,15 +242,34 @@ class AdDomainBlocker {
         return false
     }
 
-    fun emptyBlockedResponse(): WebResourceResponse {
-        return WebResourceResponse(
-            "text/plain",
-            "UTF-8",
-            204,
-            "No Content",
-            mapOf("X-Reelfren-Shield" to "Blocked"),
-            ByteArrayInputStream(ByteArray(0))
-        )
+    fun emptyBlockedResponse(uri: Uri? = null): WebResourceResponse {
+        val path = uri?.path?.lowercase().orEmpty()
+        return when {
+            path.endsWith(".js") || path.contains("/js/") -> WebResourceResponse(
+                "application/javascript",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                ByteArrayInputStream("/* */".toByteArray())
+            )
+            path.endsWith(".css") -> WebResourceResponse(
+                "text/css",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                ByteArrayInputStream(ByteArray(0))
+            )
+            else -> WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                ByteArrayInputStream(ByteArray(0))
+            )
+        }
     }
 
     private fun matchesHostOrSuffix(host: String, domainSet: Set<String>): Boolean {
