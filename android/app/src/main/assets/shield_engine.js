@@ -208,7 +208,8 @@
     '[data-ad-client]'
   ].join(',');
 
-  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|congratulations|your reward|you(\s+have)?\s+won|spin to win|new message|1 unread|missed call|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?|use google chrome|open in (google )?chrome|switch to (google )?chrome|download google chrome|in-app browser|unsupported browser|for (a )?better experience.{0,40}chrome)/i;
+  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|congratulations|your reward|you(\s+have)?\s+won|spin to win|new message|1 unread|missed call|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?|use\s+(the\s+)?google\s+chrome(\s+browser)?|smooth\s+watching\s+experience|open\s+in\s+(the\s+)?(google\s+)?chrome|switch\s+to\s+(the\s+)?(google\s+)?chrome|download\s+google\s+chrome|in-app\s+browser|unsupported\s+browser|for\s+(a\s+)?better\s+experience.{0,40}chrome)/i;
+  const BANNER_TEXT_REGEX = /(use\s+(the\s+)?google\s+chrome(\s+browser)?|smooth\s+watching\s+experience|open\s+in\s+(the\s+)?(google\s+)?chrome|switch\s+to\s+(the\s+)?(google\s+)?chrome|download\s+google\s+chrome|in-app\s+browser|adblock(er)?\s+detected|disable\s+(your\s+)?ad\s?block(er)?|turn\s+off\s+(your\s+)?ad\s?block(er)?)/i;
   const FAKE_PHONE_SMS_REGEX = /^\s*\+\d[\d\s\-()]{6,}/;
   const PUSH_BTN_PAIR_REGEX = /\b(close|cancel|block|decline|later)\b[\s\S]{0,40}\b(open|allow|claim|continue|install|view)\b/i;
 
@@ -219,6 +220,48 @@
       }
       if (document.documentElement && document.documentElement.style.overflow === 'hidden') {
         document.documentElement.style.overflow = '';
+      }
+    } catch (_) {}
+  }
+
+  function hideBannerContainerFromText(textNode) {
+    let el = textNode && textNode.parentElement;
+    let best = null;
+    for (let depth = 0; el && depth < 6; depth++) {
+      if (el === document.body || el === document.documentElement) break;
+      if (el.querySelector && el.querySelector('video, main, article, nav, input[type="password"]')) break;
+      const textLen = (el.innerText || '').trim().length;
+      if (textLen > 400) break;
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect || rect.height <= 260) {
+        best = el;
+      }
+      el = el.parentElement;
+    }
+    if (best) {
+      best.style.setProperty('display', 'none', 'important');
+      best.style.setProperty('visibility', 'hidden', 'important');
+      best.style.setProperty('height', '0', 'important');
+      best.style.setProperty('overflow', 'hidden', 'important');
+      unlockPageScroll();
+      reportShieldEvent('browser_banner_hidden', (best.innerText || '').slice(0, 80));
+    }
+  }
+
+  function scanTextBanners() {
+    if (!document.body) return;
+    try {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+      const matches = [];
+      let current;
+      while ((current = walker.nextNode())) {
+        const val = current.nodeValue;
+        if (val && val.length > 10 && val.length < 300 && BANNER_TEXT_REGEX.test(val)) {
+          matches.push(current);
+        }
+      }
+      for (let i = 0; i < matches.length; i++) {
+        hideBannerContainerFromText(matches[i]);
       }
     } catch (_) {}
   }
@@ -242,8 +285,8 @@
       }
     }
 
-    // Inline "Use Google Chrome" / "In-app browser" top/bottom banners
-    if (text.length > 8 && text.length < 500 && /(use google chrome|open in (google )?chrome|in-app browser|adblock(er)? detected|disable (your )?ad ?block)/i.test(text)) {
+    // Inline "Use the Google Chrome browser" / "In-app browser" top/bottom banners
+    if (text.length > 8 && text.length < 500 && BANNER_TEXT_REGEX.test(text)) {
       return true;
     }
 
@@ -385,6 +428,7 @@
       });
       pendingNodes.clear();
       scanDirectOverlays();
+      scanTextBanners();
     }
 
     function scheduleFlush() {
@@ -409,10 +453,14 @@
       if (!document.documentElement) return;
       scanSubtree(document.documentElement);
       scanDirectOverlays();
+      scanTextBanners();
       observer.observe(document.documentElement, { childList: true, subtree: true });
-      // Catch delayed Adsterra/Monetag Social Bar pop-ups injected seconds after initial render
-      [1000, 2500, 5000, 9000].forEach(function (delay) {
-        setTimeout(scanDirectOverlays, delay);
+      // Catch delayed Adsterra/Monetag Social Bar pop-ups & SPA banners injected after initial render
+      [500, 1500, 3000, 6000, 10000].forEach(function (delay) {
+        setTimeout(function () {
+          scanDirectOverlays();
+          scanTextBanners();
+        }, delay);
       });
     }
 

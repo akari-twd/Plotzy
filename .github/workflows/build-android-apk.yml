@@ -57,12 +57,21 @@ jobs:
           fi
           keytool -list -v -keystore android/app/debug.keystore -storepass "${ANDROID_KEYSTORE_PASSWORD:-android}" | grep -E "Alias name:|SHA256:"
 
+      - name: Compute Version Metadata
+        shell: bash
+        run: |
+          VERSION_CODE=$((100 + ${{ github.run_number }} * 10 + ${{ github.run_attempt }}))
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "Building versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+
       - name: Build Signed Release APK
         working-directory: android
         run: |
           gradle assembleRelease \
-            -PversionCode="${{ github.run_number }}" \
-            -PversionName="1.0.${{ github.run_number }}" \
+            -PversionCode="$APP_VERSION_CODE" \
+            -PversionName="$APP_VERSION_NAME" \
             -PgithubRepo="${{ github.repository }}" \
             --no-daemon --stacktrace
 
@@ -79,10 +88,10 @@ jobs:
 
           cat <<EOF > release-assets/version.json
           {
-            "versionCode": ${{ github.run_number }},
-            "versionName": "1.0.${{ github.run_number }}",
-            "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/plotzy.apk",
-            "notes": "Automatic build v1.0.${{ github.run_number }} from commit ${GITHUB_SHA::7}."
+            "versionCode": $APP_VERSION_CODE,
+            "versionName": "$APP_VERSION_NAME",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/v${APP_VERSION_NAME}/plotzy.apk",
+            "notes": "Automatic build v${APP_VERSION_NAME} (code ${APP_VERSION_CODE}) from commit ${GITHUB_SHA::7}."
           }
           EOF
           ls -lh release-assets/
@@ -102,14 +111,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          TAG="v1.0.${{ github.run_number }}"
+          TAG="v${APP_VERSION_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/plotzy.apk release-assets/version.json --clobber
+            gh release edit "$TAG" --latest
           else
             gh release create "$TAG" \
               release-assets/plotzy.apk \
               release-assets/version.json \
-              --title "Plotzy v1.0.${{ github.run_number }}" \
+              --title "Plotzy v${APP_VERSION_NAME}" \
               --notes "Automated Android APK release for commit ${GITHUB_SHA::7}. Installed apps will automatically prompt to update." \
               --latest
           fi
