@@ -387,6 +387,12 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
 
+    private data class RailAction(
+        val iconRes: Int,
+        val description: String,
+        val onClick: () -> Unit
+    )
+
     private lateinit var rootContainer: FrameLayout
     private lateinit var mainRow: LinearLayout
     private lateinit var sideRail: LinearLayout
@@ -497,7 +503,7 @@ ${
   config.features.pushNotifications
     ? `        NotificationHelper.ensureChannels(this)
         requestPushPermissionIfNeeded()
-        NotificationHelper.subscribeToDefaultTopic()`
+        NotificationHelper.subscribeToDefaultTopic(this)`
     : ''
 }
 
@@ -526,43 +532,37 @@ ${
             )
         }
 
-        val actions: List<Triple<Int, String, () -> Unit>> = listOf(
-            Triple(R.drawable.ic_rail_back, "Back") {
+        val actions = listOf(
+            RailAction(R.drawable.ic_rail_back, "Back") {
                 if (webView.canGoBack()) webView.goBack()
             },
-            Triple(R.drawable.ic_rail_forward, "Forward") {
+            RailAction(R.drawable.ic_rail_forward, "Forward") {
                 if (webView.canGoForward()) webView.goForward()
             },
-            Triple(R.drawable.ic_rail_up, "Scroll Up") {
-                webView.pageUp(false)
-            },
-            Triple(R.drawable.ic_rail_down, "Scroll Down") {
-                webView.pageDown(false)
-            },
-            Triple(R.drawable.ic_rail_reload, "Reload") {
+            RailAction(R.drawable.ic_rail_reload, "Reload") {
                 webView.reload()
             },
-            Triple(R.drawable.ic_rail_home, "Home") {
+            RailAction(R.drawable.ic_rail_home, "Home") {
                 loadServer(activeServer)
             },
-            Triple(R.drawable.ic_rail_servers, "Switch Server") {
+            RailAction(R.drawable.ic_rail_servers, "Switch Server") {
                 showServerPickerDialog()
             },
-            Triple(R.drawable.ic_rail_close, "Hide Side Rail") {
+            RailAction(R.drawable.ic_rail_close, "Hide Side Rail") {
                 setSideRailVisible(false)
             },
-            Triple(R.drawable.ic_rail_rotate, "Toggle Screen Rotation") {
+            RailAction(R.drawable.ic_rail_rotate, "Toggle Screen Rotation") {
                 toggleOrientation()
             },
-            Triple(R.drawable.ic_rail_info, "Shield & Server Info") {
+            RailAction(R.drawable.ic_rail_info, "Shield & Server Info") {
                 showShieldInfoDialog()
             }
         )
 
-        actions.forEachIndexed { index, (iconRes, description, handler) ->
+        actions.forEachIndexed { index, action ->
             val button = ImageButton(this).apply {
-                contentDescription = description
-                setImageResource(iconRes)
+                contentDescription = action.description
+                setImageResource(action.iconRes)
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setColorFilter(Color.parseColor("#E2E8F0"))
                 background = GradientDrawable().apply {
@@ -578,7 +578,7 @@ ${
                     if (index > 0) topMargin = dp(5)
                 }
                 layoutParams = params
-                setOnClickListener { handler() }
+                setOnClickListener { action.onClick() }
             }
             rail.addView(button)
         }
@@ -1377,11 +1377,11 @@ object NotificationHelper {
         }
     }
 
-    fun subscribeToDefaultTopic() {
+    fun subscribeToDefaultTopic(context: Context) {
         ${
           config.features.pushNotifications
             ? `runCatching {
-            if (FirebaseApp.getApps(FirebaseApp.getInstance().applicationContext).isNotEmpty()) {
+            if (FirebaseApp.getApps(context.applicationContext).isNotEmpty()) {
                 FirebaseMessaging.getInstance().subscribeToTopic(BuildConfig.FCM_TOPIC)
             }
         }`

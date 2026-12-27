@@ -9,12 +9,36 @@ export function extractPrimaryHost(targetUrl: string): string {
   }
 }
 
+const SHARED_HOSTING_SUFFIXES = new Set([
+  'workers.dev',
+  'pages.dev',
+  'netlify.app',
+  'vercel.app',
+  'github.io',
+  'onrender.com',
+  'web.app',
+  'firebaseapp.com',
+]);
+
 export function getEnabledServerHosts(config: ApkProjectConfig): string[] {
   const hosts = new Set<string>();
-  hosts.add(extractPrimaryHost(config.targetUrl));
+  const addHost = (rawUrl: string) => {
+    const host = extractPrimaryHost(rawUrl);
+    if (!host) return;
+    hosts.add(host);
+    const parts = host.split('.');
+    if (parts.length >= 3) {
+      const apex = parts.slice(-2).join('.');
+      if (!SHARED_HOSTING_SUFFIXES.has(apex)) {
+        hosts.add(apex);
+      }
+    }
+  };
+
+  addHost(config.targetUrl);
   for (const server of config.servers) {
     if (server.enabled && server.url.trim()) {
-      hosts.add(extractPrimaryHost(server.url));
+      addHost(server.url);
     }
   }
   return Array.from(hosts);

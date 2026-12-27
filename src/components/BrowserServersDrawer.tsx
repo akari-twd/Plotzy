@@ -229,13 +229,6 @@ export const BrowserServersDrawer: React.FC<BrowserServersDrawerProps> = ({
           </div>
         </div>
 
-        <div className="px-5 py-3.5 border-t border-[#1E2538] bg-[#0B0F1A] text-[11px] text-slate-400 leading-relaxed">
-          If a server shows "refused to connect" in this web preview, that website blocks browser
-          iframes via <span className="font-mono text-slate-300">X-Frame-Options</span> or
-          Cloudflare. All {config.servers.length} servers load normally inside the compiled native
-          Android APK WebView (tap <span className="text-slate-200 font-semibold">ⓘ</span> to export
-          the APK project).
-        </div>
       </aside>
     </div>
   );

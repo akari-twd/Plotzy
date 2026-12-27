@@ -1,0 +1,296 @@
+/* Reelfren WebView Shield Engine - Injected at Document Start/End */
+(function () {
+  'use strict';
+  if (window.__REELFREN_SHIELD_ACTIVE__) return;
+  Object.defineProperty(window, '__REELFREN_SHIELD_ACTIVE__', { value: true, configurable: false });
+
+  const CFG = {
+    blockPopups: true,
+    dynamicAdRemoval: true,
+    stopRedirects: true,
+    stripTracking: true,
+    fakeNotifRemoval: true,
+    clickjackingDetection: true,
+    preserveAuthCaptcha: true,
+    useMutationObserver: true,
+    throttleMs: 120,
+    minCoverageRatio: 0.60,
+    minZIndex: 999,
+    serverHosts: new Set(["reelfren.net","dramabox.dramafren.org","dramafren.org","temp.mobiflixhub.workers.dev","netout-app.pages.dev","dulotv.online","geminiflix.tuklasph.com","tuklasph.com","netplex.fun","cinejoymovies.org"]),
+    blockedDomains: new Set(["doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.com","pagead2.googlesyndication.com","popads.net","popcash.net","propellerads.com","onclickmax.com","onclicksuper.com","exoclick.com","syndication.exoclick.com","juicyads.com","adsterra.com","highperformanceformat.com","monetag.com","alwingulla.com","clickadu.com","hilltopads.net","admaven.com","adcash.com","galaksion.com","evadav.com","pushground.com","richpush.co","trafficjunky.net","trafficstars.com","taboola.com","outbrain.com","mgid.com","revcontent.com","adnxs.com","rubiconproject.com","pubmatic.com","openx.net","criteo.com","criteo.net","amazon-adsystem.com","adsrvr.org","casalemedia.com","bidswitch.net","sharethrough.com","smartadserver.com","yieldmo.com","teads.tv","zedo.com","bidvertiser.com","infolinks.com","zeropark.com","rtmark.net","a-ads.com","mc.yandex.ru","scorecardresearch.com","quantserve.com","hotjar.com","fullstory.com","mouseflow.com","crazyegg.com","clarity.ms","ads-twitter.com","analytics.tiktok.com","pixel.facebook.com","connect.facebook.net","bat.bing.com","adroll.com","outbrainimg.com","trc.taboola.com","pl19843210.profitablegatecpm.com","profitablegatecpm.com","topcreativeformat.com","effectivegatecpm.com","acscdn.com","cdnondemand.org","dolohen.com","glizauvo.net"]),
+    trustedDomains: new Set(["reelfren.net","www.reelfren.net","challenges.cloudflare.com","turnstile.cloudflare.com","cloudflare.com","www.google.com","google.com","www.gstatic.com","gstatic.com","recaptcha.net","www.recaptcha.net","hcaptcha.com","js.hcaptcha.com","assets.hcaptcha.com","newassets.hcaptcha.com","api.hcaptcha.com","client-api.arkoselabs.com","arkoselabs.com","static.geetest.com","gcaptcha4.geetest.com","geetest.com","accounts.google.com","apis.google.com","oauth2.googleapis.com","identitytoolkit.googleapis.com","securetoken.googleapis.com","appleid.apple.com","github.com","discord.com","oauth.telegram.org","auth0.com","clerk.accounts.dev","cdn.jsdelivr.net"]),
+    trackingParams: new Set(["utm_source","utm_medium","utm_campaign","utm_term","utm_content","utm_id","utm_source_platform","utm_creative_format","utm_marketing_tactic","fbclid","gclid","dclid","gbraid","wbraid","msclkid","yclid","ttclid","twclid","li_fat_id","mc_cid","mc_eid","igshid","_hsenc","_hsmi","hsCtaTracking","mkt_tok","vero_id","oly_anon_id","oly_enc_id","rb_clickid","s_cid","spm","ref_src","ref_url","aff_id","click_id","subid","trk"]),
+  };
+
+  function reportShieldEvent(type, detail) {
+    try {
+      if (window.ReelfrenShieldBridge && typeof window.ReelfrenShieldBridge.onShieldEvent === 'function') {
+        window.ReelfrenShieldBridge.onShieldEvent(type, String(detail || '').slice(0, 240));
+      }
+    } catch (_) {}
+  }
+
+  function matchesDomainSet(hostname, domainSet) {
+    if (!hostname) return false;
+    const h = hostname.toLowerCase();
+    if (domainSet.has(h)) return true;
+    const parts = h.split('.');
+    for (let i = 1; i < parts.length - 1; i++) {
+      if (domainSet.has(parts.slice(i).join('.'))) return true;
+    }
+    return false;
+  }
+
+  function isTrustedUrl(rawUrl) {
+    if (!rawUrl) return true;
+    try {
+      const u = new URL(rawUrl, window.location.href);
+      const h = u.hostname.toLowerCase();
+      if (matchesDomainSet(h, CFG.serverHosts)) return true;
+      return CFG.preserveAuthCaptcha && matchesDomainSet(h, CFG.trustedDomains);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isProtectedAuthOrCaptchaNode(el) {
+    if (!CFG.preserveAuthCaptcha || !el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (tag === 'FORM' && el.querySelector('input[type="password"], input[type="email"], input[name*="otp"], input[name*="code"], input[name*="user"]')) {
+      return true;
+    }
+    if (el.querySelector && el.querySelector('input[type="password"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="cloudflare"], iframe[src*="arkoselabs"], iframe[src*="geetest"]')) {
+      return true;
+    }
+    if (el.closest && el.closest('[data-sitekey], .g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, #challenge-running, #challenge-stage, [id^="cf-chl"], [class*="turnstile"], [class*="captcha"], [id*="captcha"], [class*="login"], [id*="login"], [class*="signin"], [class*="auth"], [aria-modal="true"]')) {
+      return true;
+    }
+    if (tag === 'IFRAME') {
+      const src = el.getAttribute('src') || '';
+      const title = el.getAttribute('title') || '';
+      if (/recaptcha|hcaptcha|turnstile|cloudflare|arkoselabs|geetest|accounts\.google|appleid\.apple|discord\.com|oauth/i.test(src + ' ' + title)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 1. Block Pop-ups & Pop-unders (while preserving trusted OAuth dialogs)
+  if (CFG.blockPopups) {
+    const nativeOpen = window.open;
+    window.open = function (url, target, features) {
+      if (url && isTrustedUrl(url)) {
+        return nativeOpen.call(window, url, target, features);
+      }
+      reportShieldEvent('popup_blocked', url || 'about:blank');
+      return null;
+    };
+
+    document.addEventListener('click', function (ev) {
+      const link = ev.target && ev.target.closest ? ev.target.closest('a[target="_blank"]') : null;
+      if (!link) return;
+      const href = link.getAttribute('href') || '';
+      if (href && !isTrustedUrl(href)) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        reportShieldEvent('popunder_link_blocked', href);
+      }
+    }, true);
+  }
+
+  // 2. Neutralize fake browser Notification prompts & push-spam overlays
+  if (CFG.fakeNotifRemoval) {
+    try {
+      Object.defineProperty(window, 'Notification', {
+        configurable: true,
+        value: {
+          permission: 'denied',
+          requestPermission: function () {
+            reportShieldEvent('fake_notification_api_blocked', 'Notification.requestPermission');
+            return Promise.resolve('denied');
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  // 3. Strip tracking params from in-page links & History API updates
+  if (CFG.stripTracking) {
+    function cleanHref(raw) {
+      try {
+        const u = new URL(raw, window.location.href);
+        let changed = false;
+        Array.from(u.searchParams.keys()).forEach(function (k) {
+          const low = k.toLowerCase();
+          if (CFG.trackingParams.has(low) || low.startsWith('utm_')) {
+            u.searchParams.delete(k);
+            changed = true;
+          }
+        });
+        return changed ? u.toString() : raw;
+      } catch (_) {
+        return raw;
+      }
+    }
+
+    const origPushState = history.pushState;
+    history.pushState = function (state, title, url) {
+      const cleaned = typeof url === 'string' ? cleanHref(url) : url;
+      return origPushState.call(history, state, title, cleaned);
+    };
+  }
+
+  // 4. Dynamic Ad Frame Removal, Fake Notification Removal & Clickjacking Detector
+  const AD_SELECTOR = [
+    'iframe[src*="doubleclick"]',
+    'iframe[src*="googlesyndication"]',
+    'iframe[src*="adsterra"]',
+    'iframe[src*="exoclick"]',
+    'iframe[src*="popads"]',
+    'iframe[src*="propeller"]',
+    'iframe[src*="monetag"]',
+    'ins.adsbygoogle',
+    '[id^="google_ads_iframe"]',
+    '[class*="ad-banner"]',
+    '[class*="ad-overlay"]',
+    '[data-ad-slot]',
+    '[data-ad-client]'
+  ].join(',');
+
+  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|update your browser now|enable push to watch)/i;
+
+  function inspectNode(node) {
+    if (!node || node.nodeType !== 1) return;
+    if (isProtectedAuthOrCaptchaNode(node)) return;
+
+    // A. Dynamic ad iframe & ad container removal
+    if (CFG.dynamicAdRemoval) {
+      if (node.tagName === 'IFRAME') {
+        const src = node.getAttribute('src') || '';
+        try {
+          const parsed = new URL(src, window.location.href);
+          if (!isTrustedUrl(src) && matchesDomainSet(parsed.hostname, CFG.blockedDomains)) {
+            node.remove();
+            reportShieldEvent('ad_frame_removed', parsed.hostname);
+            return;
+          }
+        } catch (_) {}
+        if (!src || src === 'about:blank') {
+          const sandboxedAd = node.getAttribute('data-ad') || /ad|banner|sponsor|pop/i.test((node.id || '') + ' ' + (node.className || ''));
+          if (sandboxedAd) {
+            node.remove();
+            reportShieldEvent('ad_frame_removed', 'injected-blank-iframe');
+            return;
+          }
+        }
+      }
+      if (node.matches && node.matches(AD_SELECTOR)) {
+        node.remove();
+        reportShieldEvent('ad_container_removed', node.id || node.className || node.tagName);
+        return;
+      }
+    }
+
+    // B. Fake notification & scareware modal removal
+    if (CFG.fakeNotifRemoval && (node.tagName === 'DIV' || node.tagName === 'SECTION' || node.tagName === 'ASIDE')) {
+      const style = window.getComputedStyle(node);
+      if (style.position === 'fixed' || style.position === 'sticky') {
+        const text = (node.innerText || '').trim();
+        if (text.length > 10 && text.length < 400 && FAKE_NOTIF_REGEX.test(text)) {
+          node.remove();
+          reportShieldEvent('fake_notification_removed', text.slice(0, 80));
+          return;
+        }
+      }
+    }
+
+    // C. Clickjacking invisible overlay detection
+    if (CFG.clickjackingDetection) {
+      const style = window.getComputedStyle(node);
+      const pos = style.position;
+      if (pos === 'fixed' || pos === 'absolute') {
+        const z = parseInt(style.zIndex, 10) || 0;
+        const opacity = parseFloat(style.opacity);
+        const bg = style.backgroundColor || '';
+        const isTransparentBg = bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
+        const capturesClicks = style.pointerEvents !== 'none';
+
+        if (capturesClicks && z >= CFG.minZIndex && (opacity <= 0.08 || (isTransparentBg && node.childElementCount === 0))) {
+          const rect = node.getBoundingClientRect();
+          const viewportArea = Math.max(1, window.innerWidth * window.innerHeight);
+          const coverage = (rect.width * rect.height) / viewportArea;
+          if (coverage >= CFG.minCoverageRatio) {
+            node.style.setProperty('pointer-events', 'none', 'important');
+            node.remove();
+            reportShieldEvent('clickjacking_overlay_blocked', 'z=' + z + ' coverage=' + Math.round(coverage * 100) + '%');
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  function scanSubtree(root) {
+    if (!root || root.nodeType !== 1) return;
+    inspectNode(root);
+    const candidates = root.querySelectorAll('iframe, ins, div[style*="z-index"], div[style*="fixed"], a[style*="fixed"], section[style*="fixed"], [data-ad-slot]');
+    for (let i = 0; i < candidates.length; i++) {
+      inspectNode(candidates[i]);
+    }
+  }
+
+  // 5. High-Performance rAF-Batched MutationObserver
+  if (CFG.useMutationObserver) {
+    const pendingNodes = new Set();
+    let rafScheduled = false;
+    let lastFlush = 0;
+
+    function flushQueue() {
+      rafScheduled = false;
+      const now = performance.now();
+      if (now - lastFlush < CFG.throttleMs) {
+        setTimeout(scheduleFlush, CFG.throttleMs - (now - lastFlush));
+        return;
+      }
+      lastFlush = now;
+      pendingNodes.forEach(function (node) {
+        if (node.isConnected) scanSubtree(node);
+      });
+      pendingNodes.clear();
+    }
+
+    function scheduleFlush() {
+      if (rafScheduled) return;
+      rafScheduled = true;
+      window.requestAnimationFrame(flushQueue);
+    }
+
+    const observer = new MutationObserver(function (mutations) {
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          if (added[j].nodeType === 1) {
+            pendingNodes.add(added[j]);
+          }
+        }
+      }
+      if (pendingNodes.size > 0) scheduleFlush();
+    });
+
+    function startObserver() {
+      if (!document.documentElement) return;
+      scanSubtree(document.documentElement);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startObserver, { once: true });
+    } else {
+      startObserver();
+    }
+  } else {
+    document.addEventListener('DOMContentLoaded', function () {
+      scanSubtree(document.documentElement);
+    }, { once: true });
+  }
+})();

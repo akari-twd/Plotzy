@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronLeft,
   ChevronRight,
   Globe,
@@ -12,14 +10,10 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_APK_CONFIG, DEFAULT_SERVERS, type ApkProjectConfig } from './types/apkConfig';
-import { generateAndroidProject } from './engine/androidGenerator';
-import { downloadAndroidProjectZip } from './engine/zipExporter';
 import { evaluateUrlRequest, extractPrimaryHost } from './engine/shieldRuntime';
 import { BrowserServersDrawer } from './components/BrowserServersDrawer';
-import { BrowserShieldDrawer } from './components/BrowserShieldDrawer';
 
 const STORAGE_KEY = 'reelfren_browser_config_v4';
-const APP_ICON_PATH = '/src/assets/images/reelfren_app_icon_1798373712040.jpg';
 
 function loadSavedConfig(): ApkProjectConfig {
   try {
@@ -68,13 +62,9 @@ export default function App() {
   const [railVisible, setRailVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [serversDrawerOpen, setServersDrawerOpen] = useState(false);
-  const [shieldDrawerOpen, setShieldDrawerOpen] = useState(false);
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [blockedSessionCount, setBlockedSessionCount] = useState(0);
-  const [strippedSessionCount, setStrippedSessionCount] = useState(0);
-  const [isExporting, setIsExporting] = useState(false);
-  const [lastExportSummary, setLastExportSummary] = useState<string | null>(null);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -96,8 +86,6 @@ export default function App() {
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
-
-  const generatedFiles = useMemo(() => generateAndroidProject(config), [config]);
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -130,16 +118,12 @@ export default function App() {
       evaluation.verdict === 'blocked_ad_domain' ||
       evaluation.verdict === 'blocked_redirect'
     ) {
-      setBlockedSessionCount((c) => c + 1);
-      showToast(`Shield blocked ${evaluation.host}`);
+      showToast(`Blocked ${evaluation.host}`);
       return;
     }
 
     const finalUrl = evaluation.sanitizedUrl;
-    if (evaluation.strippedParams.length > 0) {
-      setStrippedSessionCount((c) => c + evaluation.strippedParams.length);
-      showToast(`Stripped ${evaluation.strippedParams.length} tracking params`);
-    } else if (label) {
+    if (label) {
       showToast(`Loaded ${label}`);
     }
 
@@ -167,23 +151,6 @@ export default function App() {
       setIsLoadingFrame(true);
       setHistoryIndex((i) => i + 1);
       setReloadKey((k) => k + 1);
-    }
-  };
-
-  const handleScrollAttempt = (direction: 'up' | 'down') => {
-    try {
-      iframeRef.current?.contentWindow?.scrollBy({
-        top: direction === 'up' ? -360 : 360,
-        behavior: 'smooth',
-      });
-    } catch {
-      // Cross-origin iframes prevent parent JS scrolling in desktop web preview;
-      // in the compiled Android APK, MainActivity.kt calls native webView.pageUp/pageDown.
-      showToast(
-        direction === 'up'
-          ? 'Scroll Up (native WebView.pageUp in APK)'
-          : 'Scroll Down (native WebView.pageDown in APK)'
-      );
     }
   };
 
@@ -216,26 +183,6 @@ export default function App() {
       setIsFullscreen((prev) => !prev);
       showToast('Toggled orientation / fullscreen mode');
     }
-  };
-
-  const handleDownloadZip = async () => {
-    setIsExporting(true);
-    try {
-      const result = await downloadAndroidProjectZip(config, APP_ICON_PATH);
-      const summary = `Exported ${result.filename} (${result.fileCount} files, ${result.sizeKb} KB)`;
-      setLastExportSummary(summary);
-      showToast(summary);
-    } catch {
-      showToast('Failed to export Android project ZIP');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleResetDefaults = () => {
-    setConfig(DEFAULT_APK_CONFIG);
-    setLastExportSummary(null);
-    showToast('Restored default browser & shield settings');
   };
 
   // Enforce pop-up blocking and top-redirect blocking via valid iframe sandbox tokens
@@ -324,26 +271,6 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => handleScrollAttempt('up')}
-            title="Scroll Up"
-            aria-label="Scroll Up"
-            className="flex-1 min-h-0 rounded-lg bg-[#131826] hover:bg-[#1D2438] border border-[#242C3F] flex items-center justify-center text-slate-200 transition-colors cursor-pointer"
-          >
-            <ArrowUp className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleScrollAttempt('down')}
-            title="Scroll Down"
-            aria-label="Scroll Down"
-            className="flex-1 min-h-0 rounded-lg bg-[#131826] hover:bg-[#1D2438] border border-[#242C3F] flex items-center justify-center text-slate-200 transition-colors cursor-pointer"
-          >
-            <ArrowDown className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
             onClick={handleReload}
             title="Reload"
             aria-label="Reload"
@@ -365,7 +292,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
-              setShieldDrawerOpen(false);
+              setInfoModalOpen(false);
               setServersDrawerOpen((open) => !open);
             }}
             title="Switch Server"
@@ -407,12 +334,12 @@ export default function App() {
             type="button"
             onClick={() => {
               setServersDrawerOpen(false);
-              setShieldDrawerOpen((open) => !open);
+              setInfoModalOpen((open) => !open);
             }}
-            title="Shield Settings & Export Android APK"
-            aria-label="Shield Settings and Export Android APK"
+            title="App Info"
+            aria-label="App Info"
             className={`flex-1 min-h-0 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-              shieldDrawerOpen
+              infoModalOpen
                 ? 'bg-teal-600 border-teal-400 text-white'
                 : 'bg-[#131826] hover:bg-[#1D2438] border-[#242C3F] text-slate-200'
             }`}
@@ -434,21 +361,55 @@ export default function App() {
         />
       )}
 
-      {/* Shield Controls & Android APK Export Drawer (Info Button) */}
-      {shieldDrawerOpen && (
-        <BrowserShieldDrawer
-          config={config}
-          files={generatedFiles}
-          currentUrl={currentUrl}
-          blockedSessionCount={blockedSessionCount}
-          strippedSessionCount={strippedSessionCount}
-          isExporting={isExporting}
-          lastExportSummary={lastExportSummary}
-          onUpdateConfig={setConfig}
-          onResetDefaults={handleResetDefaults}
-          onDownloadZip={handleDownloadZip}
-          onClose={() => setShieldDrawerOpen(false)}
-        />
+      {/* Compact App Info Modal (Info Button) */}
+      {infoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/65 backdrop-blur-[2px]"
+            onClick={() => setInfoModalOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-label="App Info"
+            className="relative z-10 w-full max-w-xs rounded-2xl bg-[#0E1320] border border-[#222A3F] p-5 text-slate-100 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-white">{config.appName}</h2>
+              <button
+                type="button"
+                onClick={() => setInfoModalOpen(false)}
+                aria-label="Close info"
+                className="p-1 text-slate-400 hover:text-white rounded-md hover:bg-[#192033] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5 text-xs text-slate-300">
+              <p>
+                <span className="text-slate-400">Server: </span>
+                <span className="font-mono text-white">{extractPrimaryHost(currentUrl)}</span>
+              </p>
+              <p>
+                <span className="text-slate-400">Version: </span>
+                <span className="font-mono text-white">{config.versionName}</span>
+              </p>
+              <p className="text-slate-400 pt-1">
+                Ad, pop-up, redirect, tracker, and clickjacking protection active. Logins and
+                CAPTCHAs are preserved.
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInfoModalOpen(false)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-500 rounded-lg transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
