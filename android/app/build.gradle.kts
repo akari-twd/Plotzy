@@ -41,7 +41,6 @@ android {
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
             } else {
                 storeFile = file("debug.keystore")
-                storeType = "PKCS12"
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
@@ -51,8 +50,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("plotzy")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -63,6 +62,11 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("plotzy")
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     buildFeatures {

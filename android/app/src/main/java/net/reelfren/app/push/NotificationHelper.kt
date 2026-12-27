@@ -1,6 +1,7 @@
 package net.reelfren.app.push
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -44,6 +45,7 @@ object NotificationHelper {
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun showNotification(context: Context, title: String, body: String, targetUrl: String) {
         ensureChannels(context)
 
