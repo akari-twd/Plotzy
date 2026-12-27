@@ -30,8 +30,8 @@ class ShieldWebViewClient(
     ): Boolean {
         val uri = request.url
 
-        if (!redirectGuard.isAllowedNavigation(uri, request.hasGesture())) {
-            // Returning true cancels the unwanted redirect or ad hijack
+        if (!redirectGuard.isAllowedNavigation(uri, request.hasGesture(), request.isForMainFrame)) {
+            // Returning true cancels the unwanted redirect, pop-ad, or app hijack
             return true
         }
 

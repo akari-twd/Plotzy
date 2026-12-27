@@ -320,27 +320,57 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
     return false;
   }
 
-  // 1. Block Pop-ups & Pop-unders (while preserving trusted OAuth dialogs)
+  function isOAuthOrCaptchaUrl(rawUrl) {
+    if (!rawUrl) return false;
+    try {
+      const u = new URL(rawUrl, window.location.href);
+      const h = u.hostname.toLowerCase();
+      return CFG.preserveAuthCaptcha && matchesDomainSet(h, CFG.trustedDomains) && !matchesDomainSet(h, CFG.serverHosts);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // 1. Block Pop-ups & Pop-unders (including synthetic a.click() and target=_blank hijacks)
   if (CFG.blockPopups) {
     const nativeOpen = window.open;
     window.open = function (url, target, features) {
-      if (url && isTrustedUrl(url)) {
+      if (url && isOAuthOrCaptchaUrl(url)) {
         return nativeOpen.call(window, url, target, features);
       }
       reportShieldEvent('popup_blocked', url || 'about:blank');
       return null;
     };
 
-    document.addEventListener('click', function (ev) {
-      const link = ev.target && ev.target.closest ? ev.target.closest('a[target="_blank"]') : null;
-      if (!link) return;
-      const href = link.getAttribute('href') || '';
-      if (href && !isTrustedUrl(href)) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        reportShieldEvent('popunder_link_blocked', href);
+    const nativeAnchorClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      const href = this.getAttribute('href') || this.href || '';
+      const target = (this.getAttribute('target') || '').toLowerCase();
+      if ((target === '_blank' || !isTrustedUrl(href)) && !isOAuthOrCaptchaUrl(href)) {
+        reportShieldEvent('popunder_synthetic_click_blocked', href || 'blank');
+        return;
       }
-    }, true);
+      return nativeAnchorClick.apply(this, arguments);
+    };
+
+    ['click', 'auxclick'].forEach(function (evtName) {
+      document.addEventListener(evtName, function (ev) {
+        const link = ev.target && ev.target.closest ? ev.target.closest('a') : null;
+        if (!link) return;
+        const href = link.getAttribute('href') || '';
+        const target = (link.getAttribute('target') || '').toLowerCase();
+        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+        if (!isTrustedUrl(href)) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          reportShieldEvent('popunder_link_blocked', href);
+          return;
+        }
+        if (target === '_blank' && !isOAuthOrCaptchaUrl(href)) {
+          link.removeAttribute('target');
+        }
+      }, true);
+    });
   }
 
   // 2. Neutralize fake browser Notification permission requests without breaking Notification prototype
@@ -445,8 +475,11 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
       }
     }
 
-    // C. Clickjacking invisible overlay detection
+    // C. Clickjacking & invisible pop-ad overlay detection (preserving video players & auth modals)
     if (CFG.clickjackingDetection) {
+      if (node.closest && node.closest('video, .plyr, .jwplayer, .video-js, [class*="vjs-"], [class*="player-controls"]')) {
+        return;
+      }
       const style = window.getComputedStyle(node);
       const pos = style.position;
       if (pos === 'fixed' || pos === 'absolute') {
@@ -455,12 +488,13 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
         const bg = style.backgroundColor || '';
         const isTransparentBg = bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
         const capturesClicks = style.pointerEvents !== 'none';
+        const isAnchorTrap = node.tagName === 'A' && !isTrustedUrl(node.getAttribute('href') || '');
 
-        if (capturesClicks && z >= CFG.minZIndex && (opacity <= 0.08 || (isTransparentBg && node.childElementCount === 0))) {
+        if (capturesClicks && (isAnchorTrap || (z >= Math.min(CFG.minZIndex, 99) && (opacity <= 0.12 || (isTransparentBg && node.childElementCount === 0))))) {
           const rect = node.getBoundingClientRect();
           const viewportArea = Math.max(1, window.innerWidth * window.innerHeight);
           const coverage = (rect.width * rect.height) / viewportArea;
-          if (coverage >= CFG.minCoverageRatio) {
+          if (coverage >= 0.35) {
             node.style.setProperty('pointer-events', 'none', 'important');
             node.remove();
             reportShieldEvent('clickjacking_overlay_blocked', 'z=' + z + ' coverage=' + Math.round(coverage * 100) + '%');

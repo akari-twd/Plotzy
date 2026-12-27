@@ -32,7 +32,7 @@
     minCoverageRatio: 0.60,
     minZIndex: 999,
     serverHosts: new Set(["reelfren.net","dramabox.dramafren.org","dramafren.org","temp.mobiflixhub.workers.dev","netout-app.pages.dev","dulotv.online","geminiflix.tuklasph.com","tuklasph.com","netplex.fun","cinejoymovies.org"]),
-    blockedDomains: new Set(["doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.com","pagead2.googlesyndication.com","popads.net","popcash.net","propellerads.com","onclickmax.com","onclicksuper.com","exoclick.com","syndication.exoclick.com","juicyads.com","adsterra.com","highperformanceformat.com","monetag.com","alwingulla.com","clickadu.com","hilltopads.net","admaven.com","adcash.com","galaksion.com","evadav.com","pushground.com","richpush.co","trafficjunky.net","trafficstars.com","taboola.com","outbrain.com","mgid.com","revcontent.com","adnxs.com","rubiconproject.com","pubmatic.com","openx.net","criteo.com","criteo.net","amazon-adsystem.com","adsrvr.org","casalemedia.com","bidswitch.net","sharethrough.com","smartadserver.com","yieldmo.com","teads.tv","zedo.com","bidvertiser.com","infolinks.com","zeropark.com","rtmark.net","a-ads.com","mc.yandex.ru","scorecardresearch.com","quantserve.com","hotjar.com","fullstory.com","mouseflow.com","crazyegg.com","clarity.ms","ads-twitter.com","analytics.tiktok.com","pixel.facebook.com","connect.facebook.net","bat.bing.com","adroll.com","outbrainimg.com","trc.taboola.com","pl19843210.profitablegatecpm.com","profitablegatecpm.com","topcreativeformat.com","effectivegatecpm.com","acscdn.com","cdnondemand.org","dolohen.com","glizauvo.net"]),
+    blockedDomains: new Set(["doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.com","pagead2.googlesyndication.com","popads.net","popcash.net","propellerads.com","onclickmax.com","onclicksuper.com","exoclick.com","syndication.exoclick.com","juicyads.com","adsterra.com","highperformanceformat.com","monetag.com","alwingulla.com","clickadu.com","hilltopads.net","admaven.com","adcash.com","galaksion.com","evadav.com","pushground.com","richpush.co","trafficjunky.net","trafficstars.com","taboola.com","outbrain.com","mgid.com","revcontent.com","adnxs.com","rubiconproject.com","pubmatic.com","openx.net","criteo.com","criteo.net","amazon-adsystem.com","adsrvr.org","casalemedia.com","bidswitch.net","sharethrough.com","smartadserver.com","yieldmo.com","teads.tv","zedo.com","bidvertiser.com","infolinks.com","zeropark.com","rtmark.net","a-ads.com","mc.yandex.ru","scorecardresearch.com","quantserve.com","hotjar.com","fullstory.com","mouseflow.com","crazyegg.com","clarity.ms","ads-twitter.com","analytics.tiktok.com","pixel.facebook.com","connect.facebook.net","bat.bing.com","adroll.com","outbrainimg.com","trc.taboola.com","pl19843210.profitablegatecpm.com","profitablegatecpm.com","topcreativeformat.com","effectivegatecpm.com","acscdn.com","cdnondemand.org","dolohen.com","glizauvo.net","aarems.org","bancadeltempoidea.org","mamshirt.com","nresystems.com","directyp.org","storageimagedisplay.com","portalfluently.com","cloudvideosa.com","profitablecpmrate.com","highcpmgate.com","highcpmrevenuegate.com","adskeeper.com","adskeeper.co.uk","tsyndicate.com","tsyndicate.net","realsrv.com","magsrv.com","pemsrv.com","bidgear.com","pushame.com","inpagepush.com","onclickalgo.com","onclkds.com","onclasrv.com","onclickperformance.com","deloplen.com","exdynsrv.com","exosrv.com","dtscout.com","go2cloud.org","al5sm.com","ptaux.com","bvtpk.com","fpyf8.com","histats.com","amung.us","adsco.re","adspyglass.com","trafficfactory.biz","adnium.com","popunderjs.com","betteradsystem.com","twinrdsrv.com","twinrdengine.com","rtb-ads.com","popcash.com","propellerclick.com","wpadmngr.com","chaturbate.com","stripchat.com","bongacams.com","1xbet.com","melbet.com","betwinner.com","mostbet.com","adk2x.com","adxadserv.com","adexchangeclear.com","adsupply.com","bidglass.com","cdn77.org","clkrev.com","clksite.com","d2cmedia.ca","directrev.com","doublepimp.com","ero-advertising.com","go.oclasrv.com","go.onclasrv.com","go.padstm.com","intrev.co","jsc.mgid.com","liveadexchanger.com","mybestclick.net","oclasrv.com","onmarshtompor.com","padstm.com","plugrush.com","popmyads.com","poponclick.com","pops.pub","pushub.net","revjet.com","runative-syndicate.com","s.adskeeper.co.uk","smartpop.co","trackvoluum.com","voluumtrk.com","zpush.biz"]),
     trustedDomains: new Set(["reelfren.net","www.reelfren.net","challenges.cloudflare.com","turnstile.cloudflare.com","cloudflare.com","www.google.com","google.com","www.gstatic.com","gstatic.com","recaptcha.net","www.recaptcha.net","hcaptcha.com","js.hcaptcha.com","assets.hcaptcha.com","newassets.hcaptcha.com","api.hcaptcha.com","client-api.arkoselabs.com","arkoselabs.com","static.geetest.com","gcaptcha4.geetest.com","geetest.com","accounts.google.com","apis.google.com","oauth2.googleapis.com","identitytoolkit.googleapis.com","securetoken.googleapis.com","appleid.apple.com","github.com","discord.com","oauth.telegram.org","auth0.com","clerk.accounts.dev","cdn.jsdelivr.net"]),
     trackingParams: new Set(["utm_source","utm_medium","utm_campaign","utm_term","utm_content","utm_id","utm_source_platform","utm_creative_format","utm_marketing_tactic","fbclid","gclid","dclid","gbraid","wbraid","msclkid","yclid","ttclid","twclid","li_fat_id","mc_cid","mc_eid","igshid","_hsenc","_hsmi","hsCtaTracking","mkt_tok","vero_id","oly_anon_id","oly_enc_id","rb_clickid","s_cid","spm","ref_src","ref_url","aff_id","click_id","subid","trk"]),
   };
@@ -90,27 +90,57 @@
     return false;
   }
 
-  // 1. Block Pop-ups & Pop-unders (while preserving trusted OAuth dialogs)
+  function isOAuthOrCaptchaUrl(rawUrl) {
+    if (!rawUrl) return false;
+    try {
+      const u = new URL(rawUrl, window.location.href);
+      const h = u.hostname.toLowerCase();
+      return CFG.preserveAuthCaptcha && matchesDomainSet(h, CFG.trustedDomains) && !matchesDomainSet(h, CFG.serverHosts);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // 1. Block Pop-ups & Pop-unders (including synthetic a.click() and target=_blank hijacks)
   if (CFG.blockPopups) {
     const nativeOpen = window.open;
     window.open = function (url, target, features) {
-      if (url && isTrustedUrl(url)) {
+      if (url && isOAuthOrCaptchaUrl(url)) {
         return nativeOpen.call(window, url, target, features);
       }
       reportShieldEvent('popup_blocked', url || 'about:blank');
       return null;
     };
 
-    document.addEventListener('click', function (ev) {
-      const link = ev.target && ev.target.closest ? ev.target.closest('a[target="_blank"]') : null;
-      if (!link) return;
-      const href = link.getAttribute('href') || '';
-      if (href && !isTrustedUrl(href)) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        reportShieldEvent('popunder_link_blocked', href);
+    const nativeAnchorClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      const href = this.getAttribute('href') || this.href || '';
+      const target = (this.getAttribute('target') || '').toLowerCase();
+      if ((target === '_blank' || !isTrustedUrl(href)) && !isOAuthOrCaptchaUrl(href)) {
+        reportShieldEvent('popunder_synthetic_click_blocked', href || 'blank');
+        return;
       }
-    }, true);
+      return nativeAnchorClick.apply(this, arguments);
+    };
+
+    ['click', 'auxclick'].forEach(function (evtName) {
+      document.addEventListener(evtName, function (ev) {
+        const link = ev.target && ev.target.closest ? ev.target.closest('a') : null;
+        if (!link) return;
+        const href = link.getAttribute('href') || '';
+        const target = (link.getAttribute('target') || '').toLowerCase();
+        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+        if (!isTrustedUrl(href)) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          reportShieldEvent('popunder_link_blocked', href);
+          return;
+        }
+        if (target === '_blank' && !isOAuthOrCaptchaUrl(href)) {
+          link.removeAttribute('target');
+        }
+      }, true);
+    });
   }
 
   // 2. Neutralize fake browser Notification permission requests without breaking Notification prototype
@@ -215,8 +245,11 @@
       }
     }
 
-    // C. Clickjacking invisible overlay detection
+    // C. Clickjacking & invisible pop-ad overlay detection (preserving video players & auth modals)
     if (CFG.clickjackingDetection) {
+      if (node.closest && node.closest('video, .plyr, .jwplayer, .video-js, [class*="vjs-"], [class*="player-controls"]')) {
+        return;
+      }
       const style = window.getComputedStyle(node);
       const pos = style.position;
       if (pos === 'fixed' || pos === 'absolute') {
@@ -225,12 +258,13 @@
         const bg = style.backgroundColor || '';
         const isTransparentBg = bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
         const capturesClicks = style.pointerEvents !== 'none';
+        const isAnchorTrap = node.tagName === 'A' && !isTrustedUrl(node.getAttribute('href') || '');
 
-        if (capturesClicks && z >= CFG.minZIndex && (opacity <= 0.08 || (isTransparentBg && node.childElementCount === 0))) {
+        if (capturesClicks && (isAnchorTrap || (z >= Math.min(CFG.minZIndex, 99) && (opacity <= 0.12 || (isTransparentBg && node.childElementCount === 0))))) {
           const rect = node.getBoundingClientRect();
           const viewportArea = Math.max(1, window.innerWidth * window.innerHeight);
           const coverage = (rect.width * rect.height) / viewportArea;
-          if (coverage >= CFG.minCoverageRatio) {
+          if (coverage >= 0.35) {
             node.style.setProperty('pointer-events', 'none', 'important');
             node.remove();
             reportShieldEvent('clickjacking_overlay_blocked', 'z=' + z + ' coverage=' + Math.round(coverage * 100) + '%');

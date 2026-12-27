@@ -5,7 +5,10 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +32,7 @@ class ShieldWebChromeClient(
 
     private var customView: View? = null
     private var customViewCallback: CustomViewCallback? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreateWindow(
@@ -41,16 +45,83 @@ class ShieldWebChromeClient(
         if (!isUserGesture || resultMsg == null || view == null) {
             return false
         }
-        // Inspect target URL in a hidden child WebView: allow ONLY trusted OAuth/Login/CAPTCHA dialogs
+
+        // Fast-reject non-OAuth target links before even allocating a child WebView
+        val hitExtra = view.hitTestResult.extra
+        if (!hitExtra.isNullOrBlank()) {
+            val hitUri = runCatching { Uri.parse(hitExtra) }.getOrNull()
+            val hitHost = hitUri?.host?.lowercase().orEmpty()
+            if (hitHost.isNotEmpty() && !adDomainBlocker.isOAuthOrCaptchaHost(hitHost)) {
+                return false
+            }
+        }
+
+        // Hidden probe WebView: allow modal dialog ONLY for verified OAuth/Login/CAPTCHA hosts.
+        // Every pop-ad or unknown domain is killed silently before anything becomes visible.
         val childWebView = WebView(activity).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.userAgentString = settings.userAgentString.replace("; wv", "")
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.userAgentString = settings.userAgentString
+                .replace("; wv", "")
+                .replace(Regex("Version/\\d+\\.\\d+\\s+"), "")
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(childWebView, true)
 
         var authDialog: Dialog? = null
+        var destroyed = false
+
+        fun destroyProbe() {
+            if (destroyed) return
+            destroyed = true
+            authDialog?.dismiss()
+            authDialog = null
+            childWebView.stopLoading()
+            childWebView.destroy()
+        }
+
+        fun evaluatePopupUri(uri: Uri?): Boolean {
+            if (uri == null) {
+                destroyProbe()
+                return false
+            }
+            val raw = uri.toString()
+            if (raw == "about:blank") {
+                return true
+            }
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            val host = uri.host?.lowercase().orEmpty()
+            if ((scheme != "https" && scheme != "http") ||
+                adDomainBlocker.isBlockedAdUrl(uri) ||
+                !adDomainBlocker.isOAuthOrCaptchaHost(host)
+            ) {
+                destroyProbe()
+                return false
+            }
+            if (authDialog == null && !activity.isFinishing && !destroyed) {
+                authDialog = Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen).apply {
+                    setContentView(childWebView)
+                    setOnDismissListener {
+                        CookieManager.getInstance().flush()
+                        if (!destroyed) {
+                            destroyed = true
+                            childWebView.destroy()
+                        }
+                    }
+                    show()
+                }
+            }
+            return true
+        }
+
+        // Auto-kill hidden blank pop-under probes that never navigate to a verified OAuth host
+        mainHandler.postDelayed({
+            if (!destroyed && authDialog == null) {
+                destroyProbe()
+            }
+        }, 2500L)
 
         childWebView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -67,37 +138,26 @@ class ShieldWebChromeClient(
                 v: WebView,
                 request: WebResourceRequest
             ): Boolean {
-                val uri = request.url
-                val host = uri.host?.lowercase().orEmpty()
-                if (adDomainBlocker.isBlockedAdUrl(uri) || !adDomainBlocker.isTrustedHost(host)) {
-                    // Kill ad pop-up immediately before it ever becomes visible
-                    authDialog?.dismiss()
-                    v.stopLoading()
-                    v.destroy()
-                    return true
-                }
-                // Show clean modal dialog ONLY for verified OAuth / Login / CAPTCHA popups
-                if (authDialog == null && !activity.isFinishing) {
-                    authDialog = Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen).apply {
-                        setContentView(childWebView)
-                        setOnDismissListener {
-                            CookieManager.getInstance().flush()
-                            childWebView.destroy()
-                        }
-                        show()
-                    }
-                }
-                return false
+                return !evaluatePopupUri(request.url)
+            }
+
+            override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(v, url, favicon)
+                val uri = runCatching { Uri.parse(url.orEmpty()) }.getOrNull()
+                evaluatePopupUri(uri)
             }
         }
 
         childWebView.webChromeClient = object : WebChromeClient() {
             override fun onCloseWindow(window: WebView?) {
-                authDialog?.dismiss()
+                destroyProbe()
             }
         }
 
-        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+            destroyProbe()
+            return false
+        }
         transport.webView = childWebView
         resultMsg.sendToTarget()
         return true
