@@ -45,10 +45,20 @@ class ShieldWebViewClient(
         return false
     }
 
+    private fun isCloudflareChallengeUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val lower = url.lowercase()
+        return lower.contains("/cdn-cgi/challenge") ||
+            lower.contains("__cf_chl") ||
+            lower.contains("challenges.cloudflare.com")
+    }
+
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
         onPageLoadingChanged(true)
-        scriptInjector.inject(view)
+        if (!isCloudflareChallengeUrl(url)) {
+            scriptInjector.inject(view)
+        }
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
@@ -56,6 +66,8 @@ class ShieldWebViewClient(
         onPageLoadingChanged(false)
         // Persist newly issued login sessions and Cloudflare cf_clearance cookies immediately
         android.webkit.CookieManager.getInstance().flush()
-        scriptInjector.inject(view)
+        if (!isCloudflareChallengeUrl(url)) {
+            scriptInjector.inject(view)
+        }
     }
 }

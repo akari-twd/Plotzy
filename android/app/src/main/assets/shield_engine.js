@@ -1,6 +1,21 @@
 /* Reelfren WebView Shield Engine - Injected at Document Start/End */
 (function () {
   'use strict';
+  // Never interfere with Cloudflare Managed Challenge / Turnstile verification pages
+  try {
+    const href = String(window.location.href || '');
+    const title = String(document.title || '');
+    if (
+      /(__cf_chl|cdn-cgi\/challenge|challenges\.cloudflare\.com)/i.test(href) ||
+      /just a moment/i.test(title) ||
+      document.getElementById('challenge-running') ||
+      document.getElementById('challenge-stage') ||
+      document.querySelector('meta[http-equiv="refresh"][content*="cdn-cgi"]')
+    ) {
+      return;
+    }
+  } catch (_) {}
+
   if (window.__REELFREN_SHIELD_ACTIVE__) return;
   Object.defineProperty(window, '__REELFREN_SHIELD_ACTIVE__', { value: true, configurable: false });
 
@@ -98,19 +113,15 @@
     }, true);
   }
 
-  // 2. Neutralize fake browser Notification prompts & push-spam overlays
+  // 2. Neutralize fake browser Notification permission requests without breaking Notification prototype
   if (CFG.fakeNotifRemoval) {
     try {
-      Object.defineProperty(window, 'Notification', {
-        configurable: true,
-        value: {
-          permission: 'denied',
-          requestPermission: function () {
-            reportShieldEvent('fake_notification_api_blocked', 'Notification.requestPermission');
-            return Promise.resolve('denied');
-          }
-        }
-      });
+      if (typeof window.Notification === 'function') {
+        window.Notification.requestPermission = function () {
+          reportShieldEvent('fake_notification_api_blocked', 'Notification.requestPermission');
+          return Promise.resolve('denied');
+        };
+      }
     } catch (_) {}
   }
 

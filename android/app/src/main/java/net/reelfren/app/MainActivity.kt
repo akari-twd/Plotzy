@@ -340,8 +340,10 @@ class MainActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(true)
 
-            // Standard mobile Chrome User-Agent segment prevents CAPTCHA/login rejections
-            userAgentString = userAgentString.replace("; wv", "")
+            // Standard mobile Chrome User-Agent prevents Cloudflare/CAPTCHA/login rejections
+            userAgentString = userAgentString
+                .replace("; wv", "")
+                .replace(Regex("Version/\\d+\\.\\d+\\s+"), "")
         }
 
         webView.addJavascriptInterface(ShieldJsBridge(), "ReelfrenShieldBridge")
