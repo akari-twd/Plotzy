@@ -1,0 +1,8 @@
+{
+  "name": "Reelfren APK Studio",
+  "description": "Native Android APK wrapper builder and WebView shield simulator for reelfren.net with push notifications, ad-domain blocking, pop-up protection, clickjacking detection, and real-time MutationObserver optimization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
