@@ -7,9 +7,12 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
-    name: Build Reelfren Android APK
+    name: Build Plotzy Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -39,24 +42,59 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Debug APK (Installable)
+      - name: Build Signed Release APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle assembleRelease \
+            -PversionCode="${{ github.run_number }}" \
+            -PversionName="1.0.${{ github.run_number }}" \
+            -PgithubRepo="${{ github.repository }}" \
+            --no-daemon --stacktrace
 
-      - name: Build Release APK (Unsigned)
-        working-directory: android
-        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Prepare plotzy.apk & version.json
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          APK_SOURCE=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_SOURCE" ]; then
+            echo "Release APK not found!"
+            exit 1
+          fi
+          cp "$APK_SOURCE" release-assets/plotzy.apk
 
-      - name: Upload Debug APK Artifact
+          cat <<EOF > release-assets/version.json
+          {
+            "versionCode": ${{ github.run_number }},
+            "versionName": "1.0.${{ github.run_number }}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/plotzy.apk",
+            "notes": "Automatic build v1.0.${{ github.run_number }} from commit ${GITHUB_SHA::7}."
+          }
+          EOF
+          ls -lh release-assets/
+
+      - name: Upload plotzy.apk Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: reelfren-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: plotzy-apk
+          path: |
+            release-assets/plotzy.apk
+            release-assets/version.json
           if-no-files-found: error
 
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: reelfren-release-unsigned-apk
-          path: android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+      - name: Publish plotzy.apk to GitHub Release Assets
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/plotzy.apk release-assets/version.json --clobber
+          else
+            gh release create "$TAG" \
+              release-assets/plotzy.apk \
+              release-assets/version.json \
+              --title "Plotzy v1.0.${{ github.run_number }}" \
+              --notes "Automated Android APK release for commit ${GITHUB_SHA::7}. Installed apps will automatically prompt to update." \
+              --latest
+          fi

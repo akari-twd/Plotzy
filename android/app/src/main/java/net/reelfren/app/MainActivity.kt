@@ -39,6 +39,7 @@ import net.reelfren.app.shield.ShieldScriptInjector
 import net.reelfren.app.shield.ShieldWebChromeClient
 import net.reelfren.app.shield.ShieldWebViewClient
 import net.reelfren.app.shield.UrlSanitizer
+import net.reelfren.app.update.AutoUpdater
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
@@ -168,6 +169,9 @@ class MainActivity : AppCompatActivity() {
         } else {
             loadServer(activeServer)
         }
+
+        // Automatically check GitHub Releases for a newer plotzy.apk version
+        AutoUpdater.checkForUpdate(this, silent = true)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -306,6 +310,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Reelfren")
             .setMessage(summary)
             .setPositiveButton("Switch Server") { _, _ -> showServerPickerDialog() }
+            .setNeutralButton("Check Update") { _, _ ->
+                AutoUpdater.checkForUpdate(this, silent = false)
+            }
             .setNegativeButton("Close", null)
             .show()
     }
