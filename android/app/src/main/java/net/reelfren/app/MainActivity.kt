@@ -32,6 +32,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import net.reelfren.app.push.NotificationHelper
 import net.reelfren.app.shield.AdDomainBlocker
 import net.reelfren.app.shield.RedirectGuard
@@ -345,10 +347,17 @@ class MainActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(true)
 
-            // Standard mobile Chrome User-Agent prevents Cloudflare/CAPTCHA/login rejections
+            // Standard mobile Chrome User-Agent prevents Cloudflare/CAPTCHA/WebView detection
             userAgentString = userAgentString
                 .replace("; wv", "")
                 .replace(Regex("Version/\\d+\\.\\d+\\s+"), "")
+        }
+
+        // Prevent websites from detecting Android WebView via the X-Requested-With header
+        runCatching {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+            }
         }
 
         webView.addJavascriptInterface(ShieldJsBridge(), "ReelfrenShieldBridge")

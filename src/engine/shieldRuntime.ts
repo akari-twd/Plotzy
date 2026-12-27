@@ -249,6 +249,16 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
   if (window.__REELFREN_SHIELD_ACTIVE__) return;
   Object.defineProperty(window, '__REELFREN_SHIELD_ACTIVE__', { value: true, configurable: false });
 
+  // Present as standard Chrome so sites do not show "Use Google Chrome" prompts
+  try {
+    if (typeof window.chrome === 'undefined') {
+      Object.defineProperty(window, 'chrome', {
+        value: { app: {}, runtime: {} },
+        configurable: true,
+      });
+    }
+  } catch (_) {}
+
   const CFG = {
     blockPopups: ${config.features.blockPopupsAndPopunders},
     dynamicAdRemoval: ${config.features.dynamicAdRemoval},
@@ -307,7 +317,7 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
     if (el.querySelector && el.querySelector('input[type="password"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="cloudflare"], iframe[src*="arkoselabs"], iframe[src*="geetest"]')) {
       return true;
     }
-    if (el.closest && el.closest('[data-sitekey], .g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, #challenge-running, #challenge-stage, [id^="cf-chl"], [class*="turnstile"], [class*="captcha"], [id*="captcha"], [class*="login"], [id*="login"], [class*="signin"], [class*="auth"], [aria-modal="true"]')) {
+    if (el.closest && el.closest('[data-sitekey], .g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, #challenge-running, #challenge-stage, [id^="cf-chl"], [class*="turnstile"], [class*="captcha"], [id*="captcha"], [class*="login"], [id*="login"], [class*="signin"], [class*="auth"]')) {
       return true;
     }
     if (tag === 'IFRAME') {
@@ -428,11 +438,71 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
     '[data-ad-client]'
   ].join(',');
 
-  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?)/i;
+  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|congratulations|your reward|you(\\s+have)?\\s+won|spin to win|new message|1 unread|missed call|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?|use google chrome|open in (google )?chrome|switch to (google )?chrome|download google chrome|in-app browser|unsupported browser|for (a )?better experience.{0,40}chrome)/i;
+  const FAKE_PHONE_SMS_REGEX = /^\\s*\\+\\d[\\d\\s\\-()]{6,}/;
+  const PUSH_BTN_PAIR_REGEX = /\\b(close|cancel|block|decline|later)\\b[\\s\\S]{0,40}\\b(open|allow|claim|continue|install|view)\\b/i;
+
+  function unlockPageScroll() {
+    try {
+      if (document.body && document.body.style.overflow === 'hidden') {
+        document.body.style.overflow = '';
+      }
+      if (document.documentElement && document.documentElement.style.overflow === 'hidden') {
+        document.documentElement.style.overflow = '';
+      }
+    } catch (_) {}
+  }
+
+  function isLikelyInPagePushAd(node, text, style) {
+    if (!node || node.querySelector('video, main, article, input[type="password"], input[type="email"]')) {
+      return false;
+    }
+    const z = parseInt(style.zIndex, 10) || 0;
+    const isFixedOrAbs = style.position === 'fixed' || style.position === 'absolute' || style.position === 'sticky';
+
+    // Adsterra Social Bar / Monetag In-Page Push almost always inject max-int z-index floating cards
+    if (isFixedOrAbs && z >= 2147483000) {
+      return true;
+    }
+
+    // Fake SMS / Reward / Close+Open floating modal (like "+234 ... Congratulations! Your reward... CLOSE OPEN")
+    if (isFixedOrAbs && text.length > 6 && text.length < 700) {
+      if (FAKE_NOTIF_REGEX.test(text) || FAKE_PHONE_SMS_REGEX.test(text) || PUSH_BTN_PAIR_REGEX.test(text)) {
+        return true;
+      }
+    }
+
+    // Inline "Use Google Chrome" / "In-app browser" top/bottom banners
+    if (text.length > 8 && text.length < 500 && /(use google chrome|open in (google )?chrome|in-app browser|adblock(er)? detected|disable (your )?ad ?block)/i.test(text)) {
+      return true;
+    }
+
+    return false;
+  }
 
   function inspectNode(node) {
     if (!node || node.nodeType !== 1) return;
     if (isProtectedAuthOrCaptchaNode(node)) return;
+
+    // Inspect Shadow DOM hosts injected by Adsterra Social Bar / Monetag In-Page Push
+    if (node.shadowRoot) {
+      try {
+        const shadowText = (node.shadowRoot.textContent || '').trim();
+        const style = window.getComputedStyle(node);
+        const z = parseInt(style.zIndex, 10) || 0;
+        if (
+          z >= 2147483000 ||
+          FAKE_NOTIF_REGEX.test(shadowText) ||
+          FAKE_PHONE_SMS_REGEX.test(shadowText) ||
+          PUSH_BTN_PAIR_REGEX.test(shadowText)
+        ) {
+          node.remove();
+          unlockPageScroll();
+          reportShieldEvent('ad_shadow_popup_removed', shadowText.slice(0, 80));
+          return;
+        }
+      } catch (_) {}
+    }
 
     // A. Dynamic ad iframe & ad container removal
     if (CFG.dynamicAdRemoval) {
@@ -462,24 +532,15 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
       }
     }
 
-    // B. Fake notification, scareware & anti-adblock wall removal
-    if (CFG.fakeNotifRemoval && (node.tagName === 'DIV' || node.tagName === 'SECTION' || node.tagName === 'ASIDE')) {
+    // B. Fake notification, In-Page Push / Social Bar, anti-adblock & "Use Google Chrome" removal
+    if (CFG.fakeNotifRemoval && (node.tagName === 'DIV' || node.tagName === 'SECTION' || node.tagName === 'ASIDE' || node.tagName === 'HEADER' || node.tagName === 'FOOTER' || node.tagName === 'DIALOG')) {
       const style = window.getComputedStyle(node);
-      if (style.position === 'fixed' || style.position === 'sticky' || style.position === 'absolute') {
-        const text = (node.innerText || '').trim();
-        if (text.length > 10 && text.length < 600 && FAKE_NOTIF_REGEX.test(text)) {
-          node.remove();
-          try {
-            if (document.body && document.body.style.overflow === 'hidden') {
-              document.body.style.overflow = '';
-            }
-            if (document.documentElement && document.documentElement.style.overflow === 'hidden') {
-              document.documentElement.style.overflow = '';
-            }
-          } catch (_) {}
-          reportShieldEvent('fake_notification_removed', text.slice(0, 80));
-          return;
-        }
+      const text = (node.innerText || '').trim();
+      if (isLikelyInPagePushAd(node, text, style)) {
+        node.remove();
+        unlockPageScroll();
+        reportShieldEvent('fake_notification_removed', text.slice(0, 80));
+        return;
       }
     }
 
@@ -513,16 +574,29 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
     }
   }
 
+  function scanDirectOverlays() {
+    const roots = [document.body, document.documentElement];
+    for (let r = 0; r < roots.length; r++) {
+      const container = roots[r];
+      if (!container || !container.children) continue;
+      for (let i = container.children.length - 1; i >= 0; i--) {
+        const child = container.children[i];
+        if (!child || child.tagName === 'HEAD' || child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'LINK') continue;
+        inspectNode(child);
+      }
+    }
+  }
+
   function scanSubtree(root) {
     if (!root || root.nodeType !== 1) return;
     inspectNode(root);
-    const candidates = root.querySelectorAll('iframe, ins, div[style*="z-index"], div[style*="fixed"], a[style*="fixed"], section[style*="fixed"], [data-ad-slot]');
+    const candidates = root.querySelectorAll('iframe, ins, dialog, div[style*="z-index"], div[style*="fixed"], a[style*="fixed"], section[style*="fixed"], [data-ad-slot], [class*="popup"], [class*="modal"], [id*="popup"]');
     for (let i = 0; i < candidates.length; i++) {
       inspectNode(candidates[i]);
     }
   }
 
-  // 5. High-Performance rAF-Batched MutationObserver
+  // 5. High-Performance rAF-Batched MutationObserver + Delayed Social-Bar Sweeps
   if (CFG.useMutationObserver) {
     const pendingNodes = new Set();
     let rafScheduled = false;
@@ -540,6 +614,7 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
         if (node.isConnected) scanSubtree(node);
       });
       pendingNodes.clear();
+      scanDirectOverlays();
     }
 
     function scheduleFlush() {
@@ -563,7 +638,12 @@ export function buildInjectedShieldScript(config: ApkProjectConfig): string {
     function startObserver() {
       if (!document.documentElement) return;
       scanSubtree(document.documentElement);
+      scanDirectOverlays();
       observer.observe(document.documentElement, { childList: true, subtree: true });
+      // Catch delayed Adsterra/Monetag Social Bar pop-ups injected seconds after initial render
+      [1000, 2500, 5000, 9000].forEach(function (delay) {
+        setTimeout(scanDirectOverlays, delay);
+      });
     }
 
     if (document.readyState === 'loading') {

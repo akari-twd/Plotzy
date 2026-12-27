@@ -42,20 +42,20 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Verify Signing Keystore
+      - name: Restore Permanent Signing Keystore
+        env:
+          PLOTZY_KEYSTORE_BASE64: ${{ secrets.PLOTZY_KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          if [ ! -f android/app/debug.keystore ] || ! keytool -list -keystore android/app/debug.keystore -storepass android >/dev/null 2>&1; then
-            rm -f android/app/debug.keystore
-            keytool -genkeypair -v \
-              -keystore android/app/debug.keystore \
-              -storetype PKCS12 \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Plotzy, O=Plotzy, C=US"
+          if [ -n "$PLOTZY_KEYSTORE_BASE64" ]; then
+            echo "$PLOTZY_KEYSTORE_BASE64" | base64 -d > android/app/debug.keystore
+          elif [ -f android/app/debug_keystore.b64 ]; then
+            base64 -d android/app/debug_keystore.b64 > android/app/debug.keystore
+          else
+            echo "Error: Permanent signing keystore (android/app/debug_keystore.b64) is missing!"
+            exit 1
           fi
+          keytool -list -v -keystore android/app/debug.keystore -storepass "${ANDROID_KEYSTORE_PASSWORD:-android}" | grep -E "Alias name:|SHA256:"
 
       - name: Build Signed Release APK
         working-directory: android
