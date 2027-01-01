@@ -19,11 +19,12 @@
   if (window.__REELFREN_SHIELD_ACTIVE__) return;
   Object.defineProperty(window, '__REELFREN_SHIELD_ACTIVE__', { value: true, configurable: false });
 
-  // Present as standard Chrome so sites do not show "Use Google Chrome" prompts
+  // Present as standard mobile Chrome without mimicking a Chrome extension
   try {
     if (typeof window.chrome === 'undefined') {
       Object.defineProperty(window, 'chrome', {
-        value: { app: {}, runtime: {} },
+        value: {},
+        writable: true,
         configurable: true,
       });
     }
@@ -78,6 +79,26 @@
     }
   }
 
+  function isAppRootOrProtected(el) {
+    if (!el || el.nodeType !== 1) return true;
+    if (el === document.documentElement || el === document.body || el === document.head) return true;
+    const id = (el.id || '').toLowerCase();
+    if (id === '__next' || id === 'root' || id === 'app' || id === '__nuxt' || id === 'svelte') {
+      return true;
+    }
+    if (el.hasAttribute && (el.hasAttribute('data-reactroot') || el.hasAttribute('data-nextjs-scroll-focus-boundary'))) {
+      return true;
+    }
+    const tag = el.tagName;
+    if (tag === 'MAIN' || tag === 'NAV' || tag === 'ARTICLE' || tag === 'VIDEO' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') {
+      return true;
+    }
+    if (el.querySelector && el.querySelector('#__next, #root, #app, main, article, nav, video')) {
+      return true;
+    }
+    return false;
+  }
+
   function isProtectedAuthOrCaptchaNode(el) {
     if (!CFG.preserveAuthCaptcha || !el || el.nodeType !== 1) return false;
     const tag = el.tagName;
@@ -111,27 +132,54 @@
     }
   }
 
-  // 1. Block Pop-ups & Pop-unders (including synthetic a.click() and target=_blank hijacks)
-  if (CFG.blockPopups) {
-    const nativeOpen = window.open;
-    window.open = function (url, target, features) {
-      if (url && isOAuthOrCaptchaUrl(url)) {
-        return nativeOpen.call(window, url, target, features);
-      }
-      reportShieldEvent('popup_blocked', url || 'about:blank');
-      return null;
-    };
+  const hiddenElements = new WeakSet();
 
-    const nativeAnchorClick = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function () {
-      const href = this.getAttribute('href') || this.href || '';
-      const target = (this.getAttribute('target') || '').toLowerCase();
-      if ((target === '_blank' || !isTrustedUrl(href)) && !isOAuthOrCaptchaUrl(href)) {
-        reportShieldEvent('popunder_synthetic_click_blocked', href || 'blank');
-        return;
+  // Safely hide elements via CSS without detaching from DOM (prevents React/Next.js removeChild crashes)
+  function hideElementSafely(el) {
+    if (!el || el.nodeType !== 1 || hiddenElements.has(el) || isAppRootOrProtected(el)) return false;
+    try {
+      hiddenElements.add(el);
+      el.style.setProperty('display', 'none', 'important');
+      el.style.setProperty('visibility', 'hidden', 'important');
+      el.style.setProperty('pointer-events', 'none', 'important');
+      el.style.setProperty('opacity', '0', 'important');
+      el.style.setProperty('max-height', '0', 'important');
+      el.style.setProperty('height', '0', 'important');
+      el.style.setProperty('overflow', 'hidden', 'important');
+      if (el.tagName === 'IFRAME') {
+        try { el.setAttribute('src', 'about:blank'); } catch (_) {}
       }
-      return nativeAnchorClick.apply(this, arguments);
-    };
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // 1. Block Pop-ups & Pop-unders (zero DOM mutation; safe during SPA hydration)
+  if (CFG.blockPopups) {
+    try {
+      const nativeOpen = window.open;
+      window.open = function (url, target, features) {
+        if (url && isOAuthOrCaptchaUrl(url)) {
+          return nativeOpen.call(window, url, target, features);
+        }
+        reportShieldEvent('popup_blocked', url || 'about:blank');
+        return null;
+      };
+    } catch (_) {}
+
+    try {
+      const nativeAnchorClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        const href = this.getAttribute('href') || this.href || '';
+        const target = (this.getAttribute('target') || '').toLowerCase();
+        if (href && (target === '_blank' || !isTrustedUrl(href)) && !isOAuthOrCaptchaUrl(href)) {
+          reportShieldEvent('popunder_synthetic_click_blocked', href || 'blank');
+          return;
+        }
+        return nativeAnchorClick.apply(this, arguments);
+      };
+    } catch (_) {}
 
     ['click', 'auxclick'].forEach(function (evtName) {
       document.addEventListener(evtName, function (ev) {
@@ -153,7 +201,7 @@
     });
   }
 
-  // 2. Neutralize fake browser Notification permission requests without breaking Notification prototype
+  // 2. Neutralize fake browser Notification permission requests
   if (CFG.fakeNotifRemoval) {
     try {
       if (typeof window.Notification === 'function') {
@@ -165,33 +213,7 @@
     } catch (_) {}
   }
 
-  // 3. Strip tracking params from in-page links & History API updates
-  if (CFG.stripTracking) {
-    function cleanHref(raw) {
-      try {
-        const u = new URL(raw, window.location.href);
-        let changed = false;
-        Array.from(u.searchParams.keys()).forEach(function (k) {
-          const low = k.toLowerCase();
-          if (CFG.trackingParams.has(low) || low.startsWith('utm_')) {
-            u.searchParams.delete(k);
-            changed = true;
-          }
-        });
-        return changed ? u.toString() : raw;
-      } catch (_) {
-        return raw;
-      }
-    }
-
-    const origPushState = history.pushState;
-    history.pushState = function (state, title, url) {
-      const cleaned = typeof url === 'string' ? cleanHref(url) : url;
-      return origPushState.call(history, state, title, cleaned);
-    };
-  }
-
-  // 4. Dynamic Ad Frame Removal, Fake Notification Removal & Clickjacking Detector
+  // 3. Dynamic Ad Frame Hiding, Fake Notification Hiding & Clickjacking Guard
   const AD_SELECTOR = [
     'iframe[src*="doubleclick"]',
     'iframe[src*="googlesyndication"]',
@@ -208,7 +230,7 @@
     '[data-ad-client]'
   ].join(',');
 
-  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|congratulations|your reward|you(\s+have)?\s+won|spin to win|new message|1 unread|missed call|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?|use\s+(the\s+)?google\s+chrome(\s+browser)?|smooth\s+watching\s+experience|open\s+in\s+(the\s+)?(google\s+)?chrome|switch\s+to\s+(the\s+)?(google\s+)?chrome|download\s+google\s+chrome|in-app\s+browser|unsupported\s+browser|for\s+(a\s+)?better\s+experience.{0,40}chrome)/i;
+  const FAKE_NOTIF_REGEX = /(allow notifications|click allow to continue|your device is infected|virus detected|claim your prize|congratulations|your reward|you(\s+have)?\s+won|spin to win|new message|1 unread|missed call|update your browser now|enable push to watch|adblock(er)? detected|disable (your )?ad ?block(er)?|turn off (your )?ad ?block(er)?|please disable ad ?block|using an ad ?block(er)?)/i;
   const BANNER_TEXT_REGEX = /(use\s+(the\s+)?google\s+chrome(\s+browser)?|smooth\s+watching\s+experience|open\s+in\s+(the\s+)?(google\s+)?chrome|switch\s+to\s+(the\s+)?(google\s+)?chrome|download\s+google\s+chrome|in-app\s+browser|adblock(er)?\s+detected|disable\s+(your\s+)?ad\s?block(er)?|turn\s+off\s+(your\s+)?ad\s?block(er)?)/i;
   const FAKE_PHONE_SMS_REGEX = /^\s*\+\d[\d\s\-()]{6,}/;
   const PUSH_BTN_PAIR_REGEX = /\b(close|cancel|block|decline|later)\b[\s\S]{0,40}\b(open|allow|claim|continue|install|view)\b/i;
@@ -227,22 +249,17 @@
   function hideBannerContainerFromText(textNode) {
     let el = textNode && textNode.parentElement;
     let best = null;
-    for (let depth = 0; el && depth < 6; depth++) {
-      if (el === document.body || el === document.documentElement) break;
-      if (el.querySelector && el.querySelector('video, main, article, nav, input[type="password"]')) break;
+    for (let depth = 0; el && depth < 5; depth++) {
+      if (isAppRootOrProtected(el) || isProtectedAuthOrCaptchaNode(el)) break;
       const textLen = (el.innerText || '').trim().length;
-      if (textLen > 400) break;
+      if (textLen > 280) break;
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (!rect || rect.height <= 260) {
+      if (!rect || (rect.height > 0 && rect.height <= 180)) {
         best = el;
       }
       el = el.parentElement;
     }
-    if (best) {
-      best.style.setProperty('display', 'none', 'important');
-      best.style.setProperty('visibility', 'hidden', 'important');
-      best.style.setProperty('height', '0', 'important');
-      best.style.setProperty('overflow', 'hidden', 'important');
+    if (best && hideElementSafely(best)) {
       unlockPageScroll();
       reportShieldEvent('browser_banner_hidden', (best.innerText || '').slice(0, 80));
     }
@@ -256,7 +273,7 @@
       let current;
       while ((current = walker.nextNode())) {
         const val = current.nodeValue;
-        if (val && val.length > 10 && val.length < 300 && BANNER_TEXT_REGEX.test(val)) {
+        if (val && val.length > 10 && val.length < 240 && BANNER_TEXT_REGEX.test(val)) {
           matches.push(current);
         }
       }
@@ -267,27 +284,27 @@
   }
 
   function isLikelyInPagePushAd(node, text, style) {
-    if (!node || node.querySelector('video, main, article, input[type="password"], input[type="email"]')) {
+    if (!node || isAppRootOrProtected(node)) return false;
+    if (node.querySelector && node.querySelector('input[type="password"], input[type="email"]')) {
       return false;
     }
     const z = parseInt(style.zIndex, 10) || 0;
-    const isFixedOrAbs = style.position === 'fixed' || style.position === 'absolute' || style.position === 'sticky';
+    const isFixedOrAbs = style.position === 'fixed' || style.position === 'absolute';
+    if (!isFixedOrAbs) return false;
+
+    const rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+    if (!rect || rect.width < 10 || rect.height < 10) return false;
 
     // Adsterra Social Bar / Monetag In-Page Push almost always inject max-int z-index floating cards
-    if (isFixedOrAbs && z >= 2147483000) {
+    if (z >= 2147483000) {
       return true;
     }
 
     // Fake SMS / Reward / Close+Open floating modal (like "+234 ... Congratulations! Your reward... CLOSE OPEN")
-    if (isFixedOrAbs && text.length > 6 && text.length < 700) {
+    if (text.length > 6 && text.length < 600 && rect.height < window.innerHeight * 0.75) {
       if (FAKE_NOTIF_REGEX.test(text) || FAKE_PHONE_SMS_REGEX.test(text) || PUSH_BTN_PAIR_REGEX.test(text)) {
         return true;
       }
-    }
-
-    // Inline "Use the Google Chrome browser" / "In-app browser" top/bottom banners
-    if (text.length > 8 && text.length < 500 && BANNER_TEXT_REGEX.test(text)) {
-      return true;
     }
 
     return false;
@@ -295,7 +312,8 @@
 
   function inspectNode(node) {
     if (!node || node.nodeType !== 1) return;
-    if (isProtectedAuthOrCaptchaNode(node)) return;
+    if (hiddenElements.has(node)) return;
+    if (isAppRootOrProtected(node) || isProtectedAuthOrCaptchaNode(node)) return;
 
     // Inspect Shadow DOM hosts injected by Adsterra Social Bar / Monetag In-Page Push
     if (node.shadowRoot) {
@@ -309,50 +327,53 @@
           FAKE_PHONE_SMS_REGEX.test(shadowText) ||
           PUSH_BTN_PAIR_REGEX.test(shadowText)
         ) {
-          node.remove();
-          unlockPageScroll();
-          reportShieldEvent('ad_shadow_popup_removed', shadowText.slice(0, 80));
+          if (hideElementSafely(node)) {
+            unlockPageScroll();
+            reportShieldEvent('ad_shadow_popup_removed', shadowText.slice(0, 80));
+          }
           return;
         }
       } catch (_) {}
     }
 
-    // A. Dynamic ad iframe & ad container removal
+    // A. Dynamic ad iframe & ad container hiding
     if (CFG.dynamicAdRemoval) {
       if (node.tagName === 'IFRAME') {
         const src = node.getAttribute('src') || '';
         try {
           const parsed = new URL(src, window.location.href);
           if (!isTrustedUrl(src) && matchesDomainSet(parsed.hostname, CFG.blockedDomains)) {
-            node.remove();
-            reportShieldEvent('ad_frame_removed', parsed.hostname);
+            if (hideElementSafely(node)) {
+              reportShieldEvent('ad_frame_removed', parsed.hostname);
+            }
             return;
           }
         } catch (_) {}
         if (!src || src === 'about:blank') {
           const sandboxedAd = node.getAttribute('data-ad') || /ad|banner|sponsor|pop/i.test((node.id || '') + ' ' + (node.className || ''));
-          if (sandboxedAd) {
-            node.remove();
+          if (sandboxedAd && hideElementSafely(node)) {
             reportShieldEvent('ad_frame_removed', 'injected-blank-iframe');
             return;
           }
         }
       }
       if (node.matches && node.matches(AD_SELECTOR)) {
-        node.remove();
-        reportShieldEvent('ad_container_removed', node.id || node.className || node.tagName);
+        if (hideElementSafely(node)) {
+          reportShieldEvent('ad_container_removed', node.id || node.className || node.tagName);
+        }
         return;
       }
     }
 
-    // B. Fake notification, In-Page Push / Social Bar, anti-adblock & "Use Google Chrome" removal
-    if (CFG.fakeNotifRemoval && (node.tagName === 'DIV' || node.tagName === 'SECTION' || node.tagName === 'ASIDE' || node.tagName === 'HEADER' || node.tagName === 'FOOTER' || node.tagName === 'DIALOG')) {
+    // B. Fake notification & In-Page Push / Social Bar floating card hiding
+    if (CFG.fakeNotifRemoval && (node.tagName === 'DIV' || node.tagName === 'SECTION' || node.tagName === 'ASIDE' || node.tagName === 'DIALOG')) {
       const style = window.getComputedStyle(node);
       const text = (node.innerText || '').trim();
       if (isLikelyInPagePushAd(node, text, style)) {
-        node.remove();
-        unlockPageScroll();
-        reportShieldEvent('fake_notification_removed', text.slice(0, 80));
+        if (hideElementSafely(node)) {
+          unlockPageScroll();
+          reportShieldEvent('fake_notification_removed', text.slice(0, 80));
+        }
         return;
       }
     }
@@ -377,9 +398,9 @@
           const viewportArea = Math.max(1, window.innerWidth * window.innerHeight);
           const coverage = (rect.width * rect.height) / viewportArea;
           if (coverage >= 0.35) {
-            node.style.setProperty('pointer-events', 'none', 'important');
-            node.remove();
-            reportShieldEvent('clickjacking_overlay_blocked', 'z=' + z + ' coverage=' + Math.round(coverage * 100) + '%');
+            if (hideElementSafely(node)) {
+              reportShieldEvent('clickjacking_overlay_blocked', 'z=' + z + ' coverage=' + Math.round(coverage * 100) + '%');
+            }
             return;
           }
         }
@@ -394,7 +415,7 @@
       if (!container || !container.children) continue;
       for (let i = container.children.length - 1; i >= 0; i--) {
         const child = container.children[i];
-        if (!child || child.tagName === 'HEAD' || child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'LINK') continue;
+        if (!child || isAppRootOrProtected(child)) continue;
         inspectNode(child);
       }
     }
@@ -402,18 +423,21 @@
 
   function scanSubtree(root) {
     if (!root || root.nodeType !== 1) return;
-    inspectNode(root);
+    if (!isAppRootOrProtected(root)) {
+      inspectNode(root);
+    }
     const candidates = root.querySelectorAll('iframe, ins, dialog, div[style*="z-index"], div[style*="fixed"], a[style*="fixed"], section[style*="fixed"], [data-ad-slot], [class*="popup"], [class*="modal"], [id*="popup"]');
     for (let i = 0; i < candidates.length; i++) {
       inspectNode(candidates[i]);
     }
   }
 
-  // 5. High-Performance rAF-Batched MutationObserver + Delayed Social-Bar Sweeps
+  // 4. Post-Hydration rAF-Batched MutationObserver + Delayed Social-Bar Sweeps
   if (CFG.useMutationObserver) {
     const pendingNodes = new Set();
     let rafScheduled = false;
     let lastFlush = 0;
+    let observerStarted = false;
 
     function flushQueue() {
       rafScheduled = false;
@@ -450,13 +474,14 @@
     });
 
     function startObserver() {
-      if (!document.documentElement) return;
-      scanSubtree(document.documentElement);
+      if (observerStarted || !document.body) return;
+      observerStarted = true;
+      scanSubtree(document.body);
       scanDirectOverlays();
       scanTextBanners();
-      observer.observe(document.documentElement, { childList: true, subtree: true });
-      // Catch delayed Adsterra/Monetag Social Bar pop-ups & SPA banners injected after initial render
-      [500, 1500, 3000, 6000, 10000].forEach(function (delay) {
+      observer.observe(document.body, { childList: true, subtree: true });
+      // Catch delayed Adsterra/Monetag Social Bar pop-ups & SPA banners
+      [600, 1500, 3000, 6000, 10000].forEach(function (delay) {
         setTimeout(function () {
           scanDirectOverlays();
           scanTextBanners();
@@ -464,14 +489,14 @@
       });
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', startObserver, { once: true });
-    } else {
-      startObserver();
+    function scheduleStartAfterHydration() {
+      setTimeout(startObserver, 350);
     }
-  } else {
-    document.addEventListener('DOMContentLoaded', function () {
-      scanSubtree(document.documentElement);
-    }, { once: true });
+
+    if (document.readyState === 'complete') {
+      scheduleStartAfterHydration();
+    } else {
+      window.addEventListener('load', scheduleStartAfterHydration, { once: true });
+    }
   }
 })();

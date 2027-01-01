@@ -199,13 +199,6 @@ export default function App() {
     <div className="h-screen w-screen overflow-hidden flex bg-[#0B0E17] text-slate-100 select-none">
       {/* Main Full-Bleed Browser Viewport */}
       <main className="relative flex-1 min-w-0 h-full bg-[#0B0E17]">
-        {isLoadingFrame && (
-          <div
-            aria-label="Loading page"
-            className="absolute top-0 inset-x-0 z-20 h-0.5 bg-teal-400 animate-pulse"
-          />
-        )}
-
         <iframe
           ref={iframeRef}
           key={`${currentUrl}-${reloadKey}`}
@@ -275,7 +268,7 @@ export default function App() {
             aria-label="Reload"
             className="flex-1 min-h-0 rounded-lg bg-[#131826] hover:bg-[#1D2438] border border-[#242C3F] flex items-center justify-center text-slate-200 transition-colors cursor-pointer"
           >
-            <RotateCw className={`w-4 h-4 ${isLoadingFrame ? 'animate-spin' : ''}`} />
+            <RotateCw className="w-4 h-4" />
           </button>
 
           <button

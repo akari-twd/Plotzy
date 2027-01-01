@@ -31,7 +31,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import net.reelfren.app.push.NotificationHelper
@@ -56,7 +55,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mainRow: LinearLayout
     private lateinit var sideRail: LinearLayout
     private lateinit var restoreRailHandle: ImageButton
-    private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var activeServer: ServerEndpoint = ServerRegistry.defaultServer()
@@ -118,27 +116,16 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        swipeRefresh = SwipeRefreshLayout(this).apply {
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0E17"))
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 1f
             )
-            setColorSchemeColors(Color.parseColor("#14B8A6"))
-            setProgressBackgroundColorSchemeColor(Color.parseColor("#131722"))
-            setOnRefreshListener { webView.reload() }
         }
 
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0E17"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        swipeRefresh.addView(webView)
-        mainRow.addView(swipeRefresh)
+        mainRow.addView(webView)
 
         sideRail = buildRightControlRail()
         sideRail.visibility = if (true) View.VISIBLE else View.GONE
@@ -367,9 +354,7 @@ class MainActivity : AppCompatActivity() {
             urlSanitizer = urlSanitizer,
             redirectGuard = redirectGuard,
             scriptInjector = scriptInjector,
-            onPageLoadingChanged = { loading ->
-                swipeRefresh.isRefreshing = loading
-            }
+            onPageLoadingChanged = { }
         )
 
         webView.webChromeClient = ShieldWebChromeClient(

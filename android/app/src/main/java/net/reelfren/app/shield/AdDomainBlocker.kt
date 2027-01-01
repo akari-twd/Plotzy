@@ -232,7 +232,7 @@ class AdDomainBlocker {
     // Heuristic matcher for rotating third-party pop-ad, Adsterra Social Bar, Monetag In-Page Push,
     // PropellerAds Vignette, and VAST ad scripts (never applied to configured servers or auth/CAPTCHA hosts)
     private val popAdUrlPattern = Regex(
-        "(/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}\\.js)|(/[0-9a-f]{32}/invoke\\.js)|(/pfe/current/tag\\.min\\.js)|(/ntfc\\.php)|(/40[01]/\\d{6,})|(/vignette(\\.min)?\\.js)|(/(popunder|popads|popcash|socialbar|inpagepush|inpage|push-worker|aclib|adserver|adsystem|vast\\.xml|vpaid|invoke\\.js|ppu\\.js|pop\\.js|bnr\\.js|adblock[-_]?detect))|([?&](zoneid|popunder|ad_type|vast|clickid)=)",
+        "(/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}\\.js)|(/[0-9a-f]{32}/invoke\\.js)|(/pfe/current/tag\\.min\\.js)|(/ntfc\\.php)|(/40[01]/\\d{6,})|(/vignette(\\.min)?\\.js)|(/(popunder|popads|popcash|socialbar|inpagepush|push-worker|aclib|adserver|adsystem|vast\\.xml|vpaid|invoke\\.js|ppu\\.js|pop\\.js|bnr\\.js|adblock[-_]?detect))|([?&](zoneid|popunder|ad_type|vast|clickid)=)",
         RegexOption.IGNORE_CASE
     )
 
